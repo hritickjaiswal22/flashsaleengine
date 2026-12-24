@@ -27,6 +27,7 @@ sales {
     end_time: TIMESTAMPTZ
 
     (start_time < end_time)
+    CHECK (stock <= original_stock)
 }
 
 reservations {
@@ -38,7 +39,8 @@ reservations {
     status: RESERVATION_STATUS
     idempotency_key: UUID (unique)
 
-    (sale_id,user_id) with status="PENDING" -> unique to prevent a user creating multiple holds
+    (sale_id,user_id) with status="PENDING" or status "SUCCESS" -> unique to prevent a user creating multiple holds
+    1 partial index on reservations (expires_at) where status = "PENDING"
 }
 
 orders {
@@ -46,8 +48,10 @@ orders {
     reservation_id: UUID (fk, unique)
     user_id: UUID (fk)
     sale_id: UUID (fk)
+    quantity: INTEGER (> 0)
 
     (sale_id,user_id) unique
+    Index on (user_id, created_at, id)
 }
 
 CREATE EXTENSION IF NOT EXISTS btree_gist;
@@ -63,7 +67,7 @@ ALTER TABLE sales
     tstzrange(start_time, end_time, '[]') WITH &&
   );
 
-Assume all the keys mentioned above are non-nullish unless explicitly listed
+Assume all the keys mentioned above are non-nullish unless explicitly listed. And created_at and updated_at fields for all tables
 ```
 
 ```
@@ -72,6 +76,14 @@ For USER signup
 POST /users {
     email
     password
+}
+```
+
+```
+For creating products ADMIN only
+
+POST /products {
+    name
 }
 ```
 
@@ -206,3 +218,8 @@ GET /orders?cursor={val}
 ```
 
 The architecture relies upon usage of statuses, transactions and SQL column constraints, async workers and Postgres features to support backend for a flash sale engine which supports idempotency , zero-overselling , safe against concurrent requests and async workers are retriable and idempotent
+
+# References
+
+- https://chat.deepseek.com/a/chat/s/4c26b588-915f-4487-b679-f4a0a51fe93a
+- https://chat.deepseek.com/a/chat/s/623057c0-e191-428c-8b37-2c8a75510d64
