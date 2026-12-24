@@ -160,9 +160,49 @@ userId from JWT
 The async worker has reservationId, user_id, sale_id, quantity
 
 - START a transaction
-    - UPDATE reservations SET reservations.status = FAILED WHERE reservations.id = abovedReservationID AND status = "PENDING"
+    - UPDATE reservations SET reservations.status = EXPIRED WHERE reservations.id = abovedReservationID AND status = "PENDING"
     - UPDATE sales SET sales.stock += quantity or reservations.stock
 - END the transaction (if any of the above updates fails then abort and return with appropriate message)
+```
+
+```
+DB-polling sweeper which will handle failed clean-ups of failed async jobs (production hardening)
+
+BEGIN;
+
+WITH expired_reservations AS (
+    UPDATE reservations
+    SET status = 'EXPIRED'
+    WHERE id IN (
+        SELECT id
+        FROM reservations
+        WHERE status = 'PENDING'
+          AND expires_at <= NOW()
+        FOR UPDATE SKIP LOCKED
+    )
+    RETURNING id, sale_id, user_id, quantity
+),
+restored_quantities AS (
+    SELECT
+        sale_id,
+        SUM(quantity) AS total_quantity
+    FROM expired_reservations
+    GROUP BY sale_id
+)
+UPDATE sales AS s
+SET stock = s.stock + r.total_quantity
+FROM restored_quantities AS r
+WHERE s.id = r.sale_id
+RETURNING s.id AS sale_id, s.stock AS new_stock, r.total_quantity AS restored_quantity;
+
+COMMIT;
+
+```
+
+```
+For Order history
+
+GET /orders?cursor={val}
 ```
 
 The architecture relies upon usage of statuses, transactions and SQL column constraints, async workers and Postgres features to support backend for a flash sale engine which supports idempotency , zero-overselling , safe against concurrent requests and async workers are retriable and idempotent
