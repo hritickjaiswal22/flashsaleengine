@@ -15,6 +15,7 @@ users {
 products {
     id: UUID (pk)
     name: VARCHAR(255)
+    description: text (nullable)
 }
 
 sales {

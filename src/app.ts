@@ -1,6 +1,7 @@
 import express from "express";
 
 import { authRouter } from "./routes/auth";
+import { productsRouter } from "./routes/products";
 
 import { errorHandler } from "./middlewares/errorHandler";
 
@@ -15,6 +16,7 @@ app.get("/health", (req, res) => {
 });
 
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/products", productsRouter);
 
 app.use(errorHandler);
 

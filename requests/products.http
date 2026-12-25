@@ -1,0 +1,10 @@
+@baseUrl = http://localhost:5000/api/v1/products
+
+### Signup
+POST {{baseUrl}}/
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJkN2IyNjdlOS1lZTNjLTQyYWUtOTkxMS05N2IzOTBkOGI3ZjYiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3OTgyMDgzMTYsImV4cCI6MTc5ODgxMzExNn0.gy1YzSP-oHvl_7qBiVl0W4asT9JctDIl4oEwgkz-gt4
+
+{
+  "name" :"iPhone 18 Pro Max"
+}
