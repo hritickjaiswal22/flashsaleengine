@@ -23,7 +23,23 @@ export const users = pgTable("users", {
     .$onUpdate(() => new Date()),
 });
 
+export const products = pgTable("products", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
 // Optional: inferred TypeScript types
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type UserType = (typeof userTypeEnum.enumValues)[number]; // "ADMIN" | "USER"
+
+export type Product = typeof products.$inferSelect;
+export type NewProduct = typeof products.$inferInsert;
