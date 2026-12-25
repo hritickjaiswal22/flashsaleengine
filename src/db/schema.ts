@@ -1,4 +1,11 @@
-import { pgEnum, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  pgEnum,
+  pgTable,
+  text,
+  uuid,
+  varchar,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 export const userTypeEnum = pgEnum("user_type", ["ADMIN", "USER"]);
 
@@ -7,6 +14,13 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 255 }).notNull().unique(),
   password: text("password").notNull(),
   type: userTypeEnum("type").notNull().default("USER"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
 });
 
 // Optional: inferred TypeScript types
