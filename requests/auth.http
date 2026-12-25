@@ -1,0 +1,32 @@
+@baseUrl = http://localhost:5000/api/v1/auth
+
+### Signup
+POST {{baseUrl}}/signup
+Content-Type: application/json
+
+{
+  "email" : "abc@gmail.com",
+  "password":"abc@gmail.com"
+}
+
+### Signin
+POST {{baseUrl}}/signin
+Content-Type: application/json
+
+{
+  "email" : "abc@gmail.com",
+  "password":"abc@gmail.com"
+}
+
+### Refresh
+POST {{baseUrl}}/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiIxY2NiODNjNC0wMjAxLTQxOGMtODAzZC0wYjgzYTI1MDc0NjAiLCJyb2xlIjoiVVNFUiIsImlhdCI6MTc5ODE4NzE0OSwiZXhwIjoxNzk4NzkxOTQ5fQ.uc0pNVgLedBNX2bD7feCU2IoAouuu1l68Z3ETscQaXE"
+}
+
+### Auth middleware test endpoint
+GET {{baseUrl}}/testAuth
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiIxY2NiODNjNC0wMjAxLTQxOGMtODAzZC0wYjgzYTI1MDc0NjAiLCJyb2xlIjoiVVNFUiIsImlhdCI6MTc5ODE4NjQ5NywiZXhwIjoxNzk4MTg2NTI3fQ.KrmegZX7VvBheuVyzYzV4_7CcMjhgyPGFBGMcv9urvI
