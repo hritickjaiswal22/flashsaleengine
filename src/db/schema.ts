@@ -7,10 +7,19 @@ import {
   varchar,
   timestamp,
   integer,
+  uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const userTypeEnum = pgEnum("user_type", ["ADMIN", "USER"]);
+
+export const reservationStatusEnum = pgEnum("reservation_status", [
+  "PENDING",
+  "SUCCESS",
+  "FAILED",
+  "EXPIRED",
+]);
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -75,6 +84,41 @@ export const sales = pgTable(
   ],
 );
 
+export const reservations = pgTable(
+  "reservations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "restrict" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    quantity: integer("quantity").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    status: reservationStatusEnum("status").notNull().default("PENDING"),
+    idempotencyKey: uuid("idempotency_key").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    check("reservations_quantity_positive", sql`${table.quantity} > 0`),
+    // Prevents multiple active/completed holds per user on the same sale
+    uniqueIndex("reservations_active_or_success_unique")
+      .on(table.saleId, table.userId)
+      .where(sql`${table.status} IN ('PENDING', 'SUCCESS')`),
+    // Supports expiry sweeper queries for pending holds
+    index("reservations_pending_expires_at_idx")
+      .on(table.expiresAt)
+      .where(sql`${table.status} = 'PENDING'`),
+  ],
+);
+
 // Optional: inferred TypeScript types
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
@@ -85,3 +129,8 @@ export type NewProduct = typeof products.$inferInsert;
 
 export type Sale = typeof sales.$inferSelect;
 export type NewSale = typeof sales.$inferInsert;
+
+export type Reservation = typeof reservations.$inferSelect;
+export type NewReservation = typeof reservations.$inferInsert;
+export type ReservationStatus =
+  (typeof reservationStatusEnum.enumValues)[number];
