@@ -132,8 +132,7 @@ userId from JWT
 ```
 For successful orders
 
-POST /reservations/{id}/confirm {
-    reservationID
+POST /reservations/{reservationID}/confirm {
     idempotencyKey
     sale_id
 }
@@ -145,7 +144,7 @@ userId from JWT
 - Start a transaction
     - UPDATE reservations SET reservations.status = SUCCESS WHERE reservations.id = reqReservationID AND reservations.status = PENDING AND NOW < reservations.expires_at AND reservations.idempotency_key = reqIdempotencyKey AND reservations.sale_id = reqSale_id AND reservations.user_id = reqUser_id
     - INSERT a row in orders table
-- End the transaction (if any of the above updates fails then abort and return with appropriate message)
+- End the transaction (if any of the above updates fails or does not update or insert then abort and return with appropriate message)
 - Cancel the reconciliation job of the worker using reservationID
 ```
 
