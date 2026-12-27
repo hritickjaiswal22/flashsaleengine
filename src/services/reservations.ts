@@ -26,6 +26,8 @@ export type ConfirmReservationInput = {
   userId: string;
 };
 
+type CancelReservationInput = ConfirmReservationInput;
+
 async function classifySaleFailure(
   saleId: string,
   quantity: number,
@@ -174,7 +176,7 @@ export async function confirmReservationService(
         throw new ConditionalUpdateFailedError(
           "Reservation could not be confirmed (invalid, expired, or already processed)",
           "RESERVATION_CONFIRM_FAILED",
-        ); //[cite: 1, 2]
+        );
       }
 
       const [createdOrder] = await tx
@@ -191,7 +193,7 @@ export async function confirmReservationService(
         throw new InternalServerError(
           "Failed to create order",
           "ORDER_INSERT_FAILED",
-        ); //[cite: 1, 2]
+        );
       }
 
       return createdOrder;
@@ -211,7 +213,7 @@ export async function confirmReservationService(
       throw new ConflictError(
         "Order already exists for this reservation or sale",
         "ORDER_ALREADY_EXISTS",
-      ); //[cite: 1, 2]
+      );
     }
 
     throw new InternalServerError(
@@ -219,5 +221,65 @@ export async function confirmReservationService(
       "RESERVATION_CONFIRM_ERROR",
       error,
     ); //[cite: 2]
+  }
+}
+
+export async function cancelReservationService(input: CancelReservationInput) {
+  const { reservationId, idempotencyId, saleId, userId } = input;
+
+  try {
+    return await db.transaction(async (tx) => {
+      const [cancelledReservation] = await tx
+        .update(reservations)
+        .set({
+          status: "FAILED",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(reservations.id, reservationId),
+            eq(reservations.status, "PENDING"),
+            eq(reservations.idempotencyKey, idempotencyId),
+            eq(reservations.saleId, saleId),
+            eq(reservations.userId, userId),
+          ),
+        )
+        .returning();
+
+      if (!cancelledReservation) {
+        throw new ConditionalUpdateFailedError(
+          "Reservation could not be cancelled (invalid, or already processed)",
+          "RESERVATION_CANCEL_FAILED",
+        );
+      }
+
+      const [updatedSale] = await tx
+        .update(sales)
+        .set({
+          stock: sql`${sales.stock} + ${cancelledReservation.quantity}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(sales.id, saleId))
+        .returning();
+
+      if (!updatedSale) {
+        throw new InternalServerError(
+          "Failed to restore sale stock",
+          "SALE_STOCK_RESTORE_FAILED",
+        );
+      }
+
+      return cancelledReservation;
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
+    throw new InternalServerError(
+      "Unexpected error cancelling reservation",
+      "RESERVATION_CANCEL_ERROR",
+      error,
+    );
   }
 }
