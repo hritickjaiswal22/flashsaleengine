@@ -5,10 +5,12 @@ import { validate } from "../middlewares/validate";
 import {
   postHoldSchema,
   reservationConfirmSchema,
+  reservationFailSchema,
 } from "../validators/reservations";
 import {
   postHoldController,
   reservationConfirmController,
+  reservationFailController,
 } from "../controllers/reservations";
 
 const holdsRouter = Router(); // Initialize the router instance
@@ -25,6 +27,13 @@ holdsRouter.post(
   authMiddleware,
   validate(reservationConfirmSchema),
   reservationConfirmController,
+);
+
+holdsRouter.post(
+  "/:reservationId/fail",
+  authMiddleware,
+  validate(reservationFailSchema),
+  reservationFailController,
 );
 
 export { holdsRouter };

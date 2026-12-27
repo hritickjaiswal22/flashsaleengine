@@ -15,7 +15,10 @@ export const reservationConfirmSchema = z.object({
   }),
 });
 
+export const reservationFailSchema = reservationConfirmSchema.clone();
+
 export type PostHoldBody = z.infer<typeof postHoldSchema>["body"];
 export type ReservationConfirmBody = z.infer<
   typeof reservationConfirmSchema
 >["body"];
+export type ReservationFailBody = z.infer<typeof reservationFailSchema>["body"];
