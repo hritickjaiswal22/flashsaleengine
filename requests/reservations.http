@@ -1,0 +1,12 @@
+@baseUrl = http://localhost:5000/api/v1/reservations
+
+### Hold
+POST {{baseUrl}}/
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiIxY2NiODNjNC0wMjAxLTQxOGMtODAzZC0wYjgzYTI1MDc0NjAiLCJyb2xlIjoiVVNFUiIsImlhdCI6MTc5ODMzMjA5OCwiZXhwIjoxNzk4OTM2ODk4fQ.23AGReh4LitQpNMOvJgVxbUP7DLxmrDn9bkHJMiQSCg
+
+{
+  "saleId":"0b46b4df-5772-4100-aba3-aa26d2342a3d",
+  "quantity":1,
+  "idempotencyId":"4a482288-05e1-4964-b1fc-c55510f6c9cd"
+}

@@ -82,3 +82,13 @@ export class InternalServerError extends ApiError {
     super(500, errorCode, message, false, details); // Not operational (programming error)
   }
 }
+
+export class ConditionalUpdateFailedError extends ApiError {
+  constructor(
+    message = "Conditional Update Failed Error",
+    errorCode: string,
+    details?: unknown,
+  ) {
+    super(409, errorCode, message, false, details); // Not operational (programming error)
+  }
+}

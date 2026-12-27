@@ -121,7 +121,7 @@ userId from JWT
     - Check if the number of rows affected in above operation
         - if 0 ROLLBACK and return ROLLBACK code
         - if 1 continue
-    - Insert a row in reservations table with id=reservationID (above generated) , expires_at = NOW() + 5 mins and status = PENDING and other info
+    - Insert a row in reservations table , expires_at = NOW() + 5 mins and status = PENDING and other info
 - End transaction
 - Check if ROLLBACK code was returned
     - if yes then cancel above job and return appropriate reason stock-out, sale not found or inactive sale.

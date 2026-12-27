@@ -5,6 +5,24 @@ POST {{baseUrl}}/signup
 Content-Type: application/json
 
 {
+  "email" : "abc@gmail.com",
+  "password":"abc@gmail.com"
+}
+
+### Signin
+POST {{baseUrl}}/signin
+Content-Type: application/json
+
+{
+  "email" : "abc@gmail.com",
+  "password":"abc@gmail.com"
+}
+
+### Signup
+POST {{baseUrl}}/signup
+Content-Type: application/json
+
+{
   "email" : "admin@gmail.com",
   "password":"admin@gmail.com"
 }
