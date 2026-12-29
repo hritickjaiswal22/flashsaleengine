@@ -69,7 +69,7 @@ export default function () {
   holdsAcquired.add(1);
 
   const body = holdRes.json();
-  const reservationId = body.reservationId || body.id;
+  const reservationId = body?.data?.reservationId || body?.data?.id;
   if (!reservationId) return;
 
   const confirmRes = http.post(

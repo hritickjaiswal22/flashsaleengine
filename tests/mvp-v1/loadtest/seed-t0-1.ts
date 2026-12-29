@@ -15,6 +15,17 @@ import {
 
 const N = Number(process.env.BUYERS ?? 1000);
 const M = Number(process.env.STOCK ?? 100);
+const BASE_URL = process.env.BASE_URL ?? "http://localhost:5000";
+const AUTH_PREFIX = process.env.AUTH_PREFIX ?? "/api/v1/auth";
+const CONCURRENCY = Number(process.env.AUTH_CONCURRENCY ?? 25);
+const TEST_PASSWORD = process.env.LOADTEST_USER_PASSWORD ?? "LoadTest#1234";
+
+type FixtureUser = {
+  id: string;
+  email: string;
+  password: string;
+  token: string;
+};
 
 async function dropDB() {
   await db.delete(orders);
@@ -22,6 +33,32 @@ async function dropDB() {
   await db.delete(sales);
   await db.delete(products);
   await db.delete(users).where(eq(users.type, "USER"));
+}
+
+async function signupUser(
+  email: string,
+  password: string,
+): Promise<FixtureUser> {
+  const res = await fetch(`${BASE_URL}${AUTH_PREFIX}/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Signup failed (${res.status}): ${await res.text()}`);
+  }
+
+  const json = await res.json();
+  const payload = json?.data ?? json;
+  const token = payload?.accessToken ?? payload?.token;
+  const id = payload?.user?.id ?? payload?.id;
+
+  if (!id || !token) {
+    throw new Error(`Unexpected signup response: ${JSON.stringify(json)}`);
+  }
+
+  return { id, email, password, token };
 }
 
 async function main() {
@@ -34,9 +71,7 @@ async function main() {
     .limit(1);
 
   if (!admin) {
-    throw new Error(
-      "No ADMIN user found. Seed an ADMIN user before running T0.1.",
-    );
+    throw new Error("No ADMIN user found.");
   }
 
   const [product] = await db
@@ -57,32 +92,32 @@ async function main() {
     })
     .returning();
 
-  const batchSize = 1000;
-  const seededUsers: { id: string; email: string }[] = [];
+  const emails = Array.from(
+    { length: N },
+    (_, i) => `buyer-${i}-${crypto.randomUUID()}@test.local`,
+  );
 
-  for (let i = 0; i < N; i += batchSize) {
-    // instead of direct db insert hit signin endpoint and store id,email,password and token
-    const chunk = Array.from(
-      { length: Math.min(batchSize, N - i) },
-      (_, j) => ({
-        email: `buyer-${i + j}-${crypto.randomUUID()}@test.local`,
-        password: "hashed-or-test-password",
-        type: "USER" as const,
-      }),
-    );
-    const inserted = await db.insert(users).values(chunk).returning({
-      id: users.id,
-      email: users.email,
-    });
-    seededUsers.push(...inserted);
-  }
+  const seededUsers: FixtureUser[] = [];
+  let idx = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, emails.length) }, async () => {
+      while (idx < emails.length) {
+        const email = emails[idx++];
+        seededUsers.push(await signupUser(email, TEST_PASSWORD));
+      }
+    }),
+  );
 
   fs.writeFileSync(
     "fixture.json",
     JSON.stringify({ saleId: sale.id, stock: M, users: seededUsers }, null, 2),
   );
+
   console.log(`Seeded sale=${sale.id} stock=${M} buyers=${seededUsers.length}`);
   process.exit(0);
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

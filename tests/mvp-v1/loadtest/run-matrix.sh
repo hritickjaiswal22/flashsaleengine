@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+cd "$SCRIPT_DIR"
+
 set -a
-source ../../../.env
+source "$REPO_ROOT/.env"
 set +a
+
+DB_USER="${POSTGRES_USER:-app_user}"
+DB_NAME="${POSTGRES_DB:-app_db}"
+COMPOSE_FILE="$REPO_ROOT/compose.yaml"
 
 SCALES=("100:10" "1000:100" "10000:500" "10000:10000")
 
@@ -20,8 +27,59 @@ for pair in "${SCALES[@]}"; do
     -e BUYERS="$N" \
     t0_1.js
 
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+  docker compose -f "$COMPOSE_FILE" exec -T \
+    postgres psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
     -v sale_id="$SALE_ID" \
-    -v expected_stock="$M" \
-    -f verify-t0-1.sql
+    -v expected_stock="$M" <<'SQL'
+WITH order_stats AS (
+  SELECT COUNT(*)::int AS order_count
+  FROM orders
+  WHERE sale_id = :'sale_id'::uuid
+),
+res_stats AS (
+  SELECT
+    COUNT(*) FILTER (WHERE status = 'SUCCESS')::int AS success_count,
+    COALESCE(SUM(quantity) FILTER (WHERE status = 'SUCCESS'), 0)::int AS success_qty,
+    COALESCE(SUM(quantity) FILTER (WHERE status = 'PENDING'), 0)::int AS pending_qty
+  FROM reservations
+  WHERE sale_id = :'sale_id'::uuid
+),
+sale_stats AS (
+  SELECT stock, original_stock
+  FROM sales
+  WHERE id = :'sale_id'::uuid
+),
+orphan_orders AS (
+  SELECT COUNT(*)::int AS cnt
+  FROM orders o
+  LEFT JOIN reservations r ON r.id = o.reservation_id
+  WHERE o.sale_id = :'sale_id'::uuid AND r.id IS NULL
+),
+dup_pairs AS (
+  SELECT COUNT(*)::int AS cnt
+  FROM (
+    SELECT sale_id, user_id
+    FROM orders
+    WHERE sale_id = :'sale_id'::uuid
+    GROUP BY sale_id, user_id
+    HAVING COUNT(*) > 1
+  ) d
+)
+SELECT
+  (o.order_count = :'expected_stock'::int) AS assert_orders_eq_m,
+  (o.order_count = r.success_count) AS assert_orders_eq_success_res,
+  (s.stock = 0) AS assert_stock_zero,
+  (r.success_qty + r.pending_qty + s.stock = s.original_stock) AS assert_invariant,
+  (orp.cnt = 0) AS assert_no_orphan_orders,
+  (dup.cnt = 0) AS assert_no_dup_sale_user,
+  o.order_count,
+  r.success_count,
+  s.stock,
+  s.original_stock
+FROM order_stats o
+CROSS JOIN res_stats r
+CROSS JOIN sale_stats s
+CROSS JOIN orphan_orders orp
+CROSS JOIN dup_pairs dup;
+SQL
 done
