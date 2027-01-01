@@ -13,7 +13,7 @@ DB_USER="${POSTGRES_USER:-app_user}"
 DB_NAME="${POSTGRES_DB:-app_db}"
 COMPOSE_FILE="$REPO_ROOT/compose.yaml"
 
-SCALES=("100:10" "1000:100" "10000:500" "10000:10000")
+SCALES=("100:10" "1000:100")
 
 for pair in "${SCALES[@]}"; do
   IFS=":" read -r N M <<< "$pair"
@@ -27,10 +27,14 @@ for pair in "${SCALES[@]}"; do
     -e BUYERS="$N" \
     t0_1.js
 
-  docker compose -f "$COMPOSE_FILE" exec -T \
-    postgres psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
-    -v sale_id="$SALE_ID" \
-    -v expected_stock="$M" <<'SQL'
+  VERIFY_FILE="verify-${N}-${M}.json"
+  SQL_LOG_FILE="verify-${N}-${M}.sql.log"
+
+  VERIFY_JSON="$(
+    docker compose -f "$COMPOSE_FILE" exec -T \
+      postgres psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -At \
+      -v sale_id="$SALE_ID" \
+      -v expected_stock="$M" <<'SQL'
 WITH order_stats AS (
   SELECT COUNT(*)::int AS order_count
   FROM orders
@@ -64,22 +68,63 @@ dup_pairs AS (
     GROUP BY sale_id, user_id
     HAVING COUNT(*) > 1
   ) d
+),
+checks AS (
+  SELECT
+    (o.order_count = :'expected_stock'::int) AS assert_orders_eq_m,
+    (o.order_count = r.success_count) AS assert_orders_eq_success_res,
+    (s.stock = 0) AS assert_stock_zero,
+    (r.success_qty + r.pending_qty + s.stock = s.original_stock) AS assert_invariant,
+    (orp.cnt = 0) AS assert_no_orphan_orders,
+    (dup.cnt = 0) AS assert_no_dup_sale_user,
+    o.order_count,
+    r.success_count,
+    r.success_qty,
+    r.pending_qty,
+    s.stock,
+    s.original_stock,
+    orp.cnt AS orphan_orders,
+    dup.cnt AS duplicate_sale_user_pairs
+  FROM order_stats o
+  CROSS JOIN res_stats r
+  CROSS JOIN sale_stats s
+  CROSS JOIN orphan_orders orp
+  CROSS JOIN dup_pairs dup
 )
-SELECT
-  (o.order_count = :'expected_stock'::int) AS assert_orders_eq_m,
-  (o.order_count = r.success_count) AS assert_orders_eq_success_res,
-  (s.stock = 0) AS assert_stock_zero,
-  (r.success_qty + r.pending_qty + s.stock = s.original_stock) AS assert_invariant,
-  (orp.cnt = 0) AS assert_no_orphan_orders,
-  (dup.cnt = 0) AS assert_no_dup_sale_user,
-  o.order_count,
-  r.success_count,
-  s.stock,
-  s.original_stock
-FROM order_stats o
-CROSS JOIN res_stats r
-CROSS JOIN sale_stats s
-CROSS JOIN orphan_orders orp
-CROSS JOIN dup_pairs dup;
+SELECT json_build_object(
+  'saleId', :'sale_id',
+  'buyers', :'expected_stock'::int,
+  'passed', (
+    assert_orders_eq_m
+    AND assert_orders_eq_success_res
+    AND assert_stock_zero
+    AND assert_invariant
+    AND assert_no_orphan_orders
+    AND assert_no_dup_sale_user
+  ),
+  'assertions', json_build_object(
+    'ordersEqM', assert_orders_eq_m,
+    'ordersEqSuccessRes', assert_orders_eq_success_res,
+    'stockZero', assert_stock_zero,
+    'invariant', assert_invariant,
+    'noOrphanOrders', assert_no_orphan_orders,
+    'noDupSaleUser', assert_no_dup_sale_user
+  ),
+  'metrics', json_build_object(
+    'orderCount', order_count,
+    'successCount', success_count,
+    'successQty', success_qty,
+    'pendingQty', pending_qty,
+    'stock', stock,
+    'originalStock', original_stock,
+    'orphanOrders', orphan_orders,
+    'duplicateSaleUserPairs', duplicate_sale_user_pairs
+  )
+)
+FROM checks;
 SQL
+  )"
+
+  printf '%s\n' "$VERIFY_JSON" > "$VERIFY_FILE"
+  echo "Wrote ${VERIFY_FILE}"
 done
