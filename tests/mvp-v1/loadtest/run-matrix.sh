@@ -22,9 +22,10 @@ for pair in "${SCALES[@]}"; do
   BUYERS="$N" STOCK="$M" npx tsx seed-t0-1.ts
   SALE_ID=$(node -e "console.log(require('./fixture.json').saleId)")
 
-  k6 run --summary-export="summary-${N}-${M}.json" \
+  k6 run \
     -e BASE_URL="http://localhost:5000" \
     -e BUYERS="$N" \
+    -e SUMMARY_FILE="summary-${N}-${M}.json" \
     t0_1.js
 
   VERIFY_FILE="verify-${N}-${M}.json"
