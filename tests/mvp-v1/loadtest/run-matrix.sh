@@ -13,6 +13,33 @@ DB_USER="${POSTGRES_USER:-app_user}"
 DB_NAME="${POSTGRES_DB:-app_db}"
 COMPOSE_FILE="$REPO_ROOT/compose.yaml"
 
+SUMMARIES_ROOT="$SCRIPT_DIR/summaries"
+mkdir -p "$SUMMARIES_ROOT"
+
+# Allow overriding with RUN_NUM=5, otherwise pick max existing run<N> + 1
+if [[ -n "${RUN_NUM:-}" ]]; then
+  NEXT_RUN="$RUN_NUM"
+else
+  MAX_RUN=0
+  shopt -s nullglob
+  for dir in "$SUMMARIES_ROOT"/run*; do
+    [[ -d "$dir" ]] || continue
+    base="$(basename "$dir")"
+    if [[ "$base" =~ ^run([0-9]+)$ ]]; then
+      num="${BASH_REMATCH[1]}"
+      if (( num > MAX_RUN )); then
+        MAX_RUN="$num"
+      fi
+    fi
+  done
+  shopt -u nullglob
+  NEXT_RUN=$((MAX_RUN + 1))
+fi
+
+RUN_DIR="$SUMMARIES_ROOT/run${NEXT_RUN}"
+mkdir -p "$RUN_DIR"
+echo "=== Saving results to ${RUN_DIR} ==="
+
 SCALES=("100:10" "1000:100")
 
 for pair in "${SCALES[@]}"; do
@@ -22,14 +49,15 @@ for pair in "${SCALES[@]}"; do
   BUYERS="$N" STOCK="$M" npx tsx seed-t0-1.ts
   SALE_ID=$(node -e "console.log(require('./fixture.json').saleId)")
 
+  SUMMARY_FILE="${RUN_DIR}/summary-${N}-${M}.json"
+
   k6 run \
     -e BASE_URL="http://localhost:5000" \
     -e BUYERS="$N" \
-    -e SUMMARY_FILE="summary-${N}-${M}.json" \
+    -e SUMMARY_FILE="$SUMMARY_FILE" \
     t0_1.js
 
-  VERIFY_FILE="verify-${N}-${M}.json"
-  SQL_LOG_FILE="verify-${N}-${M}.sql.log"
+  VERIFY_FILE="${RUN_DIR}/verify-${N}-${M}.json"
 
   VERIFY_JSON="$(
     docker compose -f "$COMPOSE_FILE" exec -T \
@@ -127,5 +155,5 @@ SQL
   )"
 
   printf '%s\n' "$VERIFY_JSON" > "$VERIFY_FILE"
-  echo "Wrote ${VERIFY_FILE}"
+  echo "Wrote ${SUMMARY_FILE} and ${VERIFY_FILE}"
 done
